@@ -10,7 +10,7 @@ class RemezParam {
 public:
 	double log_scan_step_diff = 9.5;
 	long binary_prec = 10;
-	long RR_prec = 1000;
+	long RR_prec = 250;
 	long log_approx_degree = 120;
 	long log_round_prec = 100;
 

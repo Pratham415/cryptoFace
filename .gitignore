@@ -1,0 +1,38 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Zip files & export folders
+*.zip
+ckks_model_export/
+
+# Environments & Python dependencies
+.venv/
+env/
+venv/
+ENV/
+
+# C++ Build outputs & binaries
+fhe/build/
+fhe/**/build/
+*.o
+*.a
+*.out
+*.exe
+cnn
+
+# Generated data & exported model weight artifacts
+data/
+fhe_data/
+ckks_model/
+results/
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.log

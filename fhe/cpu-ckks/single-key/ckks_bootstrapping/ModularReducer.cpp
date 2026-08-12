@@ -15,7 +15,7 @@ ModularReducer::ModularReducer(long _boundary_K, double _log_width, long _deg, l
 	inverse_poly_generator = new RemezArcsin(rmparm, inverse_log_width, inverse_deg);
 
 	inverse_poly_generator->params.log_scan_step_diff = 12;
-	inverse_poly_generator->params.RR_prec = 1000;
+	inverse_poly_generator->params.RR_prec = 250;
 }
 
 void ModularReducer::double_angle_formula(Ciphertext &cipher) {

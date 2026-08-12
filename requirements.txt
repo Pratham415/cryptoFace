@@ -1,0 +1,12 @@
+torch==2.0.1
+torchvision==0.15.2
+torchaudio==2.0.2
+numpy==1.23.1
+mxnet
+wandb
+tqdm
+scikit-learn
+einops
+multipledispatch
+PyYAML
+Pillow

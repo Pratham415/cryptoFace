@@ -89,16 +89,25 @@ class PatchCNN(nn.Module):
         H, W = self.H, self.W
         N = H * W
         x = rearrange(x, 'b c (h p1) (w p2) -> (h w) b c p1 p2', h=H, w=W)
-        streams = [torch.cuda.Stream() for _ in range(N)]
-        y = [None for _ in range(N)]
-        for i in range(N):
-            with torch.cuda.stream(streams[i]):
+        if torch.cuda.is_available() and x.is_cuda:
+            streams = [torch.cuda.Stream() for _ in range(N)]
+            y = [None for _ in range(N)]
+            for i in range(N):
+                with torch.cuda.stream(streams[i]):
+                    if not fuse:
+                        y[i] = self.nets[i](x[i])
+                    else:
+                        y[i] = self.nets[i].forward_fuse(x[i])
+                        y[i] = y[i] @ self.weights[i].T + self.bias
+            torch.cuda.synchronize()
+        else:
+            y = [None for _ in range(N)]
+            for i in range(N):
                 if not fuse:
                     y[i] = self.nets[i](x[i])
                 else:
                     y[i] = self.nets[i].forward_fuse(x[i])
                     y[i] = y[i] @ self.weights[i].T + self.bias
-        torch.cuda.synchronize()
         out = torch.stack(y, dim=0)
         out = rearrange(out, 'n b c -> b n c')
         return out

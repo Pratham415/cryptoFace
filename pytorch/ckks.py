@@ -23,21 +23,20 @@ def main(args):
         torch.manual_seed(args.seed)
         cudnn.deterministic = True
         cudnn.benchmark = False
-    device = torch.device(f"cuda:{args.gpu}") if args.gpu is not None else torch.device("cpu")
+    device = torch.device(f"cuda:{args.gpu}") if args.gpu is not None and torch.cuda.is_available() else torch.device("cpu")
 
     # output
-    if not os.path.isdir(args.output_dir):
-        os.mkdir(args.output_dir)
+    os.makedirs(args.output_dir, exist_ok=True)
     args.output_dir = os.path.join(args.output_dir, f"cryptoface_{args.arch}{args.input_size}")
-    if not os.path.isdir(args.output_dir):
-        os.mkdir(args.output_dir)
+    os.makedirs(args.output_dir, exist_ok=True)
     log = open(os.path.join(args.output_dir, "log.txt"), "w")
 
     # model
     backbone = build_model(args)
     backbone.to(device)
-    ckpt = torch.load(args.ckpt_path, map_location=device, weights_only=False)
-    backbone.load_state_dict(ckpt["backbone"])
+    if getattr(args, 'ckpt_path', None) and os.path.exists(args.ckpt_path):
+        ckpt = torch.load(args.ckpt_path, map_location=device, weights_only=False)
+        backbone.load_state_dict(ckpt["backbone"])
     backbone.eval()
     print("#Params: {:d}".format(count_parameters(backbone)))
     print("#Params: {:d}".format(count_parameters(backbone)), file=log)
@@ -71,7 +70,7 @@ def main(args):
     
     # write txt model
     for i in range(len(backbone.nets)):
-        os.mkdir(args.output_dir+f"/net{i}")
+        os.makedirs(args.output_dir+f"/net{i}", exist_ok=True)
         model2txt(backbone.nets[i], args.output_dir+f"/net{i}")
         model2txt(backbone.weights[i], args.output_dir+f"/net{i}", "weight.txt")
     model2txt(backbone.bias, args.output_dir, "bias.txt")

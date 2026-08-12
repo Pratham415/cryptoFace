@@ -1,9 +1,10 @@
 import os
+import io
 import pickle
 import argparse
-import mxnet as mx
 import numpy as np
 import torch.utils.data
+from PIL import Image
 from torchvision.datasets import ImageFolder
 from torchvision import transforms
 from torch.utils.data import DataLoader
@@ -13,6 +14,17 @@ from tqdm import tqdm
 from einops import rearrange
 
 FACE_DATASETS = OrderedDict([(0, "lfw"), (1, "cfp_fp"), (2, "cplfw"), (3, "agedb_30"), (4, "calfw")])
+
+def _decode_image_bytes(bin_data):
+    """
+    Robust image decoder using PIL (with fallback to mxnet if available).
+    """
+    try:
+        import mxnet as mx
+        return mx.image.imdecode(bin_data).asnumpy()
+    except Exception:
+        img = Image.open(io.BytesIO(bin_data)).convert('RGB')
+        return np.array(img)
 
 def WebFace4M(args):
     input_size = args.input_size
@@ -28,7 +40,6 @@ def WebFace4M(args):
     loader = DataLoader(dataset, batch_size, True, num_workers=num_workers, pin_memory=pin_memory)
     return loader
 
-
 def FaceEmore(args):
     input_size = args.input_size
     batch_size = args.batch_size
@@ -39,14 +50,8 @@ def FaceEmore(args):
     loader_list = [DataLoader(dataset, batch_size, False, num_workers=num_workers, pin_memory=pin_memory) for dataset in dataset_list]
     return loader_list
 
-
 class FaceBinDataset(torch.utils.data.Dataset):
     def __init__(self, bin_dir, data_name, input_size: int = 112):
-        """
-        :param bin_dir: directory of bin files
-        :param data_name: one of [lfw, cfp_fp, cplfw, agedb_30, calfw]
-        :param res: resolution
-        """
         bin_path = os.path.join(bin_dir, f"{data_name}.bin")
         trans = [transforms.ToTensor(), transforms.Normalize([0.5, 0.5, 0.5], [0.5, 0.5, 0.5])]
         if input_size != 112:
@@ -55,33 +60,27 @@ class FaceBinDataset(torch.utils.data.Dataset):
         self.bins, self.issame = pickle.load(open(bin_path, 'rb'), encoding='bytes')
 
     def __len__(self):
-        """
-        :return: num of pairs
-        """
         return len(self.issame)
 
     def __getitem__(self, idx):
-
-        img1 = mx.image.imdecode(self.bins[2 * idx]).asnumpy()
+        img1 = _decode_image_bytes(self.bins[2 * idx])
         img1 = self.transform(img1)
-        img2 = mx.image.imdecode(self.bins[2 * idx + 1]).asnumpy()
+        img2 = _decode_image_bytes(self.bins[2 * idx + 1])
         img2 = self.transform(img2)
         return img1, img2, self.issame[idx]
-    
 
 def image2txt(args):
-    args.input_size  = 64
+    args.input_size = 64
     args.batch_size = 1
     args.num_workers = 1
     args.pin_memory = False
     args.test_data_dir = args.data
-    if not os.path.isdir(args.output):
-        os.mkdir(args.output)
+    os.makedirs(args.output, exist_ok=True)
     lfw_loader, cfpfp_loader, cplfw_loader, agedb30_loader, calfw_loader = FaceEmore(args)
     test_loaders = {"lfw": lfw_loader, "cfp_fp": cfpfp_loader, "cplfw": cplfw_loader, "agedb_30": agedb30_loader, "calfw": calfw_loader}
     for dataname, loader in test_loaders.items():
         images1, images2, labels = [], [], []
-        for img1, img2, lab in tqdm(loader, desc=f"{dataname}", position=0, leave=True,  bar_format='{l_bar}{bar:10}{r_bar}{bar:-10b}'):
+        for img1, img2, lab in tqdm(loader, desc=f"{dataname}", position=0, leave=True, bar_format='{l_bar}{bar:10}{r_bar}{bar:-10b}'):
             img1 = img1.view(img1.size(0), -1).numpy()
             img2 = img2.view(img2.size(0), -1).numpy()
             lab = lab.flatten().numpy()
@@ -96,13 +95,11 @@ def image2txt(args):
         nrof_pairs = images1.shape[0]
         indices = np.arange(nrof_pairs)
         out_dir = os.path.join(args.output, dataname)
-        if not os.path.isdir(out_dir):
-            os.mkdir(out_dir)
+        os.makedirs(out_dir, exist_ok=True)
         for fold_idx, (_, test_set) in enumerate(k_fold.split(indices)):
             np.savetxt(os.path.join(out_dir, f"fold{fold_idx}_images1.txt"), images1[test_set], fmt="%.6f", delimiter=",")
             np.savetxt(os.path.join(out_dir, f"fold{fold_idx}_images2.txt"), images2[test_set], fmt="%.6f", delimiter=",")
             np.savetxt(os.path.join(out_dir, f"fold{fold_idx}_labels.txt"), labels[test_set], fmt="%d", delimiter=",")
-
 
 def image2txt_patch(args):
     args.batch_size = 1
@@ -110,13 +107,12 @@ def image2txt_patch(args):
     args.pin_memory = False
     args.test_data_dir = args.data
     H, W = args.input_size // args.patch_size, args.input_size // args.patch_size
-    if not os.path.isdir(args.output):
-        os.mkdir(args.output)
+    os.makedirs(args.output, exist_ok=True)
     lfw_loader, cfpfp_loader, cplfw_loader, agedb30_loader, calfw_loader = FaceEmore(args)
     test_loaders = {"lfw": lfw_loader, "cfp_fp": cfpfp_loader, "cplfw": cplfw_loader, "agedb_30": agedb30_loader, "calfw": calfw_loader}
     for dataname, loader in test_loaders.items():
         images1, images2, labels = [], [], []
-        for img1, img2, lab in tqdm(loader, desc=f"{dataname}", position=0, leave=True,  bar_format='{l_bar}{bar:10}{r_bar}{bar:-10b}'):
+        for img1, img2, lab in tqdm(loader, desc=f"{dataname}", position=0, leave=True, bar_format='{l_bar}{bar:10}{r_bar}{bar:-10b}'):
             img1 = rearrange(img1, 'b c (h p1) (w p2) -> (h w) b c p1 p2', h=H, w=W)
             img2 = rearrange(img2, 'b c (h p1) (w p2) -> (h w) b c p1 p2', h=H, w=W)
             img1 = torch.concatenate([img1[i].view(1, -1) for i in range(H*W)], dim=1)
@@ -135,16 +131,12 @@ def image2txt_patch(args):
         nrof_pairs = images1.shape[0]
         indices = np.arange(nrof_pairs)
         out_dir = os.path.join(args.output, f"{args.input_size}")
-        if not os.path.isdir(out_dir):
-            os.mkdir(out_dir)
         out_dir = os.path.join(out_dir, dataname)
-        if not os.path.isdir(out_dir):
-            os.mkdir(out_dir)
+        os.makedirs(out_dir, exist_ok=True)
         for fold_idx, (_, test_set) in enumerate(k_fold.split(indices)):
             np.savetxt(os.path.join(out_dir, f"fold{fold_idx}_images1.txt"), images1[test_set], fmt="%.6f", delimiter=",")
             np.savetxt(os.path.join(out_dir, f"fold{fold_idx}_images2.txt"), images2[test_set], fmt="%.6f", delimiter=",")
             np.savetxt(os.path.join(out_dir, f"fold{fold_idx}_labels.txt"), labels[test_set], fmt="%d", delimiter=",")
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Write Face Emore to Txt Files')
